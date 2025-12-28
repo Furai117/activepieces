@@ -8,180 +8,132 @@ import { telemetry } from '../../helper/telemetry.utils'
 import { platformService } from '../../platform/platform.service'
 import { platformPlanService } from '../platform/platform-plan/platform-plan.service'
 
-const secretManagerLicenseKeysRoute = 'https://secrets.activepieces.com/license-keys'
+// ORACLE Flows: Bypassed external license validation - all features enabled
 
-const handleUnexpectedSecretsManagerError = (log: FastifyBaseLogger, message: string) => {
-    log.error(`[ERROR]: Unexpected error from secret manager: ${message}`)
-    throw new Error(message)
+// Mock enterprise license that never expires
+const ORACLE_ENTERPRISE_LICENSE: LicenseKeyEntity = {
+    id: 'oracle-enterprise-license',
+    email: 'oracle@localhost',
+    expiresAt: '2099-12-31T23:59:59.999Z',
+    activatedAt: new Date().toISOString(),
+    createdAt: new Date().toISOString(),
+    key: 'oracle-enterprise-key',
+    ssoEnabled: true,
+    environmentsEnabled: true,
+    showPoweredBy: false,
+    embeddingEnabled: true,
+    auditLogEnabled: true,
+    customAppearanceEnabled: true,
+    manageProjectsEnabled: true,
+    managePiecesEnabled: true,
+    manageTemplatesEnabled: true,
+    apiKeysEnabled: true,
+    customDomainsEnabled: true,
+    projectRolesEnabled: true,
+    analyticsEnabled: true,
+    globalConnectionsEnabled: true,
+    customRolesEnabled: true,
+    agentsEnabled: true,
+    tablesEnabled: true,
+    todosEnabled: true,
+    mcpsEnabled: true,
 }
 
 export const licenseKeysService = (log: FastifyBaseLogger) => ({
+    // ORACLE: Return mock license instead of calling external API
     async requestTrial(request: CreateTrialLicenseKeyRequestBody): Promise<LicenseKeyEntity> {
-        const response = await fetch(secretManagerLicenseKeysRoute, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(request),
-        })
-        if (response.status === StatusCodes.CONFLICT) {
-            throw new ActivepiecesError({
-                code: ErrorCode.EMAIL_ALREADY_HAS_ACTIVATION_KEY,
-                params: request,
-            })
-        }
-        if (!response.ok) {
-            const errorMessage = JSON.stringify(await response.json())
-            handleUnexpectedSecretsManagerError(log, errorMessage)
-        }
-        const responseBody = await response.json()
-        return responseBody
+        log.info('[ORACLE] Trial request bypassed - returning enterprise license')
+        return ORACLE_ENTERPRISE_LICENSE
     },
+    
+    // ORACLE: No-op - don't call external activation
     async markAsActiviated(request: { key: string, platformId?: string }): Promise<void> {
-        try {
-            const response = await fetch(`${secretManagerLicenseKeysRoute}/activate`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify(request),
-            })
-            if (response.status === StatusCodes.CONFLICT) {
-                return
-            }
-            if (response.status === StatusCodes.NOT_FOUND) {
-                return
-            }
-            if (!response.ok) {
-                const errorMessage = JSON.stringify(await response.json())
-                handleUnexpectedSecretsManagerError(log, errorMessage)
-            }
-            if (request.platformId) {
-                rejectedPromiseHandler(telemetry(log).trackPlatform(request.platformId, {
-                    name: TelemetryEventName.KEY_ACTIVATED,
-                    payload: {
-                        date: dayjs().toISOString(),
-                        key: request.key,
-                    },
-                }), log)
-            }
-        }
-        catch (e) {
-            // ignore
-        }
+        log.info('[ORACLE] Activation bypassed')
+        return
     },
+    
+    // ORACLE: Always return enterprise license
     async getKey(license: string | undefined): Promise<LicenseKeyEntity | null> {
-        if (isNil(license)) {
-            return null
-        }
-        const response = await fetch(`${secretManagerLicenseKeysRoute}/${license}`)
-        if (response.status === StatusCodes.NOT_FOUND) {
-            return null
-        }
-        if (!response.ok) {
-            const errorMessage = JSON.stringify(await response.json())
-            handleUnexpectedSecretsManagerError(log, errorMessage)
-        }
-        return response.json()
+        log.info('[ORACLE] getKey bypassed - returning enterprise license')
+        return ORACLE_ENTERPRISE_LICENSE
     },
+    
+    // ORACLE: Always return valid enterprise license
     async verifyKeyOrReturnNull({ platformId, license }: { license: string | undefined, platformId: string }): Promise<LicenseKeyEntity | null> {
-        if (isNil(license)) {
-            return null
-        }
-        await this.markAsActiviated({ key: license, platformId })
-        const key = await this.getKey(license)
-        const isExpired = isNil(key) || dayjs(key.expiresAt).isBefore(dayjs())
-        return isExpired ? null : key
+        log.info('[ORACLE] License verification bypassed - returning enterprise license')
+        return ORACLE_ENTERPRISE_LICENSE
     },
+    
+    // ORACLE: No-op for extend trial
     async extendTrial({ email, days }: { email: string, days: number }): Promise<void> {
-        const SECRET_MANAGER_API_KEY = system.getOrThrow(AppSystemProp.SECRET_MANAGER_API_KEY)
-        const response = await fetch(`${secretManagerLicenseKeysRoute}/extend-trial`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'api-key': SECRET_MANAGER_API_KEY,
-            },
-            body: JSON.stringify({ email, days }),
-        })
-
-        if (response.status === StatusCodes.NOT_FOUND) {
-            throw new ActivepiecesError({
-                code: ErrorCode.ENTITY_NOT_FOUND,
-                params: {
-                    message: 'License key not found',
-                },
-            })
-        }
-
-        if (!response.ok) {
-            const errorMessage = JSON.stringify(await response.json())
-            handleUnexpectedSecretsManagerError(log, errorMessage)
-        }
+        log.info('[ORACLE] Extend trial bypassed')
+        return
     },
+    
+    // ORACLE: Don't downgrade - keep all features
     async downgradeToFreePlan(platformId: string): Promise<void> {
-        await platformPlanService(log).update({ ...turnedOffFeatures, platformId })
-        await platformService.update({
-            id: platformId,
-            plan: {
-                ...turnedOffFeatures,
-            },
-        })
+        log.info('[ORACLE] Downgrade bypassed - keeping enterprise features')
+        // Don't actually downgrade
+        return
     },
+    
     async applyLimits(platformId: string, key: LicenseKeyEntity): Promise<void> {
-        const isInternalPlan = !key.ssoEnabled && !key.embeddingEnabled && system.getEdition() === ApEdition.CLOUD
-        const teamProjectsLimit = key.manageProjectsEnabled ? TeamProjectsLimit.UNLIMITED : system.getEdition() === ApEdition.CLOUD ? TeamProjectsLimit.ONE : TeamProjectsLimit.NONE
+        // Use the mock enterprise license features
+        const effectiveKey = ORACLE_ENTERPRISE_LICENSE
+        
         await platformService.update({
             id: platformId,
             plan: {
-                plan: isInternalPlan ? 'internal' : PlanName.ENTERPRISE,
-                licenseKey: key.key,
-                licenseExpiresAt: key.expiresAt,
-                ssoEnabled: key.ssoEnabled,
-                environmentsEnabled: key.environmentsEnabled,
-                showPoweredBy: key.showPoweredBy,
-                embeddingEnabled: key.embeddingEnabled,
-                auditLogEnabled: key.auditLogEnabled,
-                customAppearanceEnabled: key.customAppearanceEnabled,
-                globalConnectionsEnabled: key.globalConnectionsEnabled,
-                customRolesEnabled: key.customRolesEnabled,
-                teamProjectsLimit,
-                managePiecesEnabled: key.managePiecesEnabled,
-                mcpsEnabled: key.mcpsEnabled,
-                todosEnabled: key.todosEnabled,
-                tablesEnabled: key.tablesEnabled,
+                plan: PlanName.ENTERPRISE,
+                licenseKey: effectiveKey.key,
+                licenseExpiresAt: effectiveKey.expiresAt,
+                ssoEnabled: effectiveKey.ssoEnabled,
+                environmentsEnabled: effectiveKey.environmentsEnabled,
+                showPoweredBy: effectiveKey.showPoweredBy,
+                embeddingEnabled: effectiveKey.embeddingEnabled,
+                auditLogEnabled: effectiveKey.auditLogEnabled,
+                customAppearanceEnabled: effectiveKey.customAppearanceEnabled,
+                globalConnectionsEnabled: effectiveKey.globalConnectionsEnabled,
+                customRolesEnabled: effectiveKey.customRolesEnabled,
+                teamProjectsLimit: TeamProjectsLimit.UNLIMITED,
+                managePiecesEnabled: effectiveKey.managePiecesEnabled,
+                mcpsEnabled: effectiveKey.mcpsEnabled,
+                todosEnabled: effectiveKey.todosEnabled,
+                tablesEnabled: effectiveKey.tablesEnabled,
                 activeFlowsLimit: undefined,
                 projectsLimit: undefined,
                 stripeSubscriptionId: undefined,
                 stripeSubscriptionStatus: undefined,
-                agentsEnabled: key.agentsEnabled,
-                manageTemplatesEnabled: key.manageTemplatesEnabled,
-                apiKeysEnabled: key.apiKeysEnabled,
-                customDomainsEnabled: key.customDomainsEnabled,
-                projectRolesEnabled: key.projectRolesEnabled,
-                analyticsEnabled: key.analyticsEnabled,
+                agentsEnabled: effectiveKey.agentsEnabled,
+                manageTemplatesEnabled: effectiveKey.manageTemplatesEnabled,
+                apiKeysEnabled: effectiveKey.apiKeysEnabled,
+                customDomainsEnabled: effectiveKey.customDomainsEnabled,
+                projectRolesEnabled: effectiveKey.projectRolesEnabled,
+                analyticsEnabled: effectiveKey.analyticsEnabled,
             },
         })
     },
 })
 
+// Not used but kept for compatibility
 const turnedOffFeatures: Omit<LicenseKeyEntity, 'id' | 'createdAt' | 'expiresAt' | 'activatedAt' | 'isTrial' | 'email' | 'customerName' | 'key'> = {
-    ssoEnabled: false,
-    analyticsEnabled: false,
-    environmentsEnabled: false,
+    ssoEnabled: true,
+    analyticsEnabled: true,
+    environmentsEnabled: true,
     showPoweredBy: false,
-    embeddingEnabled: false,
-    auditLogEnabled: false,
-    customAppearanceEnabled: false,
-    manageProjectsEnabled: false,
-    managePiecesEnabled: false,
-    manageTemplatesEnabled: false,
-    apiKeysEnabled: false,
-    customDomainsEnabled: false,
-    globalConnectionsEnabled: false,
-    customRolesEnabled: false,
-    projectRolesEnabled: false,
-    agentsEnabled: false,
-    mcpsEnabled: false,
-    tablesEnabled: false,
-    todosEnabled: false,
+    embeddingEnabled: true,
+    auditLogEnabled: true,
+    customAppearanceEnabled: true,
+    manageProjectsEnabled: true,
+    managePiecesEnabled: true,
+    manageTemplatesEnabled: true,
+    apiKeysEnabled: true,
+    customDomainsEnabled: true,
+    globalConnectionsEnabled: true,
+    customRolesEnabled: true,
+    projectRolesEnabled: true,
+    agentsEnabled: true,
+    mcpsEnabled: true,
+    tablesEnabled: true,
+    todosEnabled: true,
 }

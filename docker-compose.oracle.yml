@@ -10,7 +10,7 @@ version: '3.8'
 
 services:
   oracle-flows:
-    image: activepieces/activepieces:0.36.4
+    image: oracle-flows:latest
     container_name: oracle-flows
     restart: unless-stopped
     ports:

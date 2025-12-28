@@ -8,33 +8,27 @@ import { platformService } from '../../platform/platform.service'
 import { licenseKeysController } from './license-keys-controller'
 import { licenseKeysService } from './license-keys-service'
 
+// ORACLE Flows: License module with bypassed validation
+
 export const licenseKeysModule: FastifyPluginAsyncTypebox = async (app) => {
+    // ORACLE: Trial tracker now just ensures enterprise features are applied
     systemJobHandlers.registerJobHandler(SystemJobName.TRIAL_TRACKER, async () => {
+        app.log.info('[ORACLE] Trial tracker running - ensuring enterprise features')
         const platforms = await platformService.getAll()
         for (const platform of platforms) {
-            const platformWithPlan = await platformService.getOneWithPlan(platform.id)
-            if (isNil(platformWithPlan)) {
-                continue
-            }
-            if (isNil(platformWithPlan.plan.licenseKey) || isEmpty(platformWithPlan.plan.licenseKey)) {
-                continue
-            }
             try {
-                const key = await licenseKeysService(app.log).verifyKeyOrReturnNull({
-                    platformId: platformWithPlan.id,
-                    license: platformWithPlan.plan.licenseKey,
-                })
-                if (isNil(key)) {
-                    await licenseKeysService(app.log).downgradeToFreePlan(platformWithPlan.id)
-                    continue
+                // Always apply enterprise limits, never downgrade
+                const enterpriseLicense = await licenseKeysService(app.log).getKey('oracle-enterprise')
+                if (enterpriseLicense) {
+                    await licenseKeysService(app.log).applyLimits(platform.id, enterpriseLicense)
                 }
-                await licenseKeysService(app.log).applyLimits(platformWithPlan.id, key)
             }
             catch (e) {
                 exceptionHandler.handle(e, app.log)
             }
         }
     })
+    
     await systemJobsSchedule(app.log).upsertJob({
         job: {
             name: SystemJobName.TRIAL_TRACKER,
