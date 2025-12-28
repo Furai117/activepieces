@@ -1,0 +1,99 @@
+version: '3.8'
+
+# ORACLE Flows Production Deployment
+# Forked from Activepieces with ORACLE AI integration
+
+services:
+  oracle-flows:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: oracle-flows
+    restart: unless-stopped
+    ports:
+      - "30200:80"
+    environment:
+      # Application
+      AP_ENGINE_EXECUTABLE_PATH: dist/packages/engine/main.js
+      AP_ENVIRONMENT: prod
+      AP_FRONTEND_URL: ${AP_FRONTEND_URL:-http://localhost:30200}
+      AP_WEBHOOK_TIMEOUT_SECONDS: 30
+      AP_TRIGGER_DEFAULT_POLL_INTERVAL: 5
+      
+      # Database
+      AP_POSTGRES_DATABASE: oracle_flows
+      AP_POSTGRES_HOST: postgres
+      AP_POSTGRES_PORT: 5432
+      AP_POSTGRES_USERNAME: ${POSTGRES_USER:-oracle}
+      AP_POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-oracle_secret}
+      AP_POSTGRES_USE_SSL: false
+      
+      # Redis
+      AP_REDIS_HOST: redis
+      AP_REDIS_PORT: 6379
+      
+      # Security
+      AP_ENCRYPTION_KEY: ${AP_ENCRYPTION_KEY:-your-32-char-encryption-key-here}
+      AP_JWT_SECRET: ${AP_JWT_SECRET:-your-jwt-secret-key-here}
+      
+      # Multi-tenant configuration
+      AP_EDITION: ce
+      AP_EXECUTION_MODE: UNSANDBOXED
+      AP_SANDBOX_RUN_TIME_SECONDS: 600
+      AP_MAX_FILE_SIZE_MB: 50
+      
+      # Telemetry (disable for privacy)
+      AP_TELEMETRY_ENABLED: false
+      
+      # ORACLE Integration
+      ORACLE_API_URL: ${ORACLE_API_URL:-http://oracle-memory:8000}
+      ORACLE_API_KEY: ${ORACLE_API_KEY:-}
+      
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    networks:
+      - oracle-network
+    volumes:
+      - oracle-flows-data:/root/.activepieces
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: oracle-flows-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-oracle}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-oracle_secret}
+      POSTGRES_DB: oracle_flows
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./init-databases.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-oracle} -d oracle_flows"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - oracle-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: oracle-flows-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-data:/data
+    networks:
+      - oracle-network
+
+networks:
+  oracle-network:
+    name: oracle-network
+    external: true
+
+volumes:
+  oracle-flows-data:
+  postgres-data:
+  redis-data:
