@@ -13,30 +13,11 @@ import { platformService } from '../../platform/platform.service'
 import { projectService } from '../../project/project-service'
 import { userService } from '../../user/user-service'
 
+// ORACLE Flows: All features always enabled - no trial/license checks
 export const platformMustHaveFeatureEnabled = (handler: (platform: PlatformWithoutSensitiveData) => boolean): onRequestAsyncHookHandler =>
     async (request, _res) => {
-        const platformId = 'platform' in request.principal ? request.principal.platform.id : null
-
-        if (isNil(platformId)) {
-            throw new ActivepiecesError({
-                code: ErrorCode.AUTHORIZATION,
-                params: {
-                    message: 'Platform ID is required',
-                },
-            })
-        }
-
-        const platform = await platformService.getOneWithPlanOrThrow(platformId)
-        const enabled = handler(platform)
-
-        if (!enabled) {
-            throw new ActivepiecesError({
-                code: ErrorCode.FEATURE_DISABLED,
-                params: {
-                    message: 'Feature is disabled',
-                },
-            })
-        }
+        // Always allow - all features enabled for ORACLE Flows
+        return
     }
 
 const checkIfPlatformIsOwnedByUser = async (platformId: string, request: FastifyRequest) => {

@@ -1,13 +1,16 @@
 version: '3.8'
 
-# ORACLE Flows Production Deployment
+# ORACLE Flows Production Deployment for ai-services (LXC 351)
 # Forked from Activepieces with ORACLE AI integration
+#
+# Deployment: /opt/stacks/oracle-flows on ai-services (192.168.0.201)
+# Port: 30200
+#
+# Uses existing PostgreSQL (creates oracle_flows database) and Redis from ai-services network
 
 services:
   oracle-flows:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: activepieces/activepieces:0.36.4
     container_name: oracle-flows
     restart: unless-stopped
     ports:
@@ -16,27 +19,28 @@ services:
       # Application
       AP_ENGINE_EXECUTABLE_PATH: dist/packages/engine/main.js
       AP_ENVIRONMENT: prod
-      AP_FRONTEND_URL: ${AP_FRONTEND_URL:-http://localhost:30200}
+      AP_FRONTEND_URL: ${AP_FRONTEND_URL:-http://192.168.0.201:30200}
       AP_WEBHOOK_TIMEOUT_SECONDS: 30
       AP_TRIGGER_DEFAULT_POLL_INTERVAL: 5
       
-      # Database
+      # Database - use existing PostgreSQL with separate database
       AP_POSTGRES_DATABASE: oracle_flows
       AP_POSTGRES_HOST: postgres
       AP_POSTGRES_PORT: 5432
-      AP_POSTGRES_USERNAME: ${POSTGRES_USER:-oracle}
-      AP_POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-oracle_secret}
+      AP_POSTGRES_USERNAME: ${POSTGRES_USER:-n8n}
+      AP_POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-n8n_secure_password_2025}
       AP_POSTGRES_USE_SSL: false
       
-      # Redis
+      # Redis - use existing Redis on ai-services network
       AP_REDIS_HOST: redis
       AP_REDIS_PORT: 6379
+      AP_REDIS_DB: 1
       
       # Security
-      AP_ENCRYPTION_KEY: ${AP_ENCRYPTION_KEY:-your-32-char-encryption-key-here}
-      AP_JWT_SECRET: ${AP_JWT_SECRET:-your-jwt-secret-key-here}
+      AP_ENCRYPTION_KEY: ${AP_ENCRYPTION_KEY:-a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6}
+      AP_JWT_SECRET: ${AP_JWT_SECRET:-oracle-flows-jwt-secret-key-2025}
       
-      # Multi-tenant configuration
+      # Edition and execution
       AP_EDITION: ce
       AP_EXECUTION_MODE: UNSANDBOXED
       AP_SANDBOX_RUN_TIME_SECONDS: 600
@@ -45,55 +49,23 @@ services:
       # Telemetry (disable for privacy)
       AP_TELEMETRY_ENABLED: false
       
+      # Queue mode for workers
+      AP_QUEUE_MODE: MEMORY
+      
       # ORACLE Integration
-      ORACLE_API_URL: ${ORACLE_API_URL:-http://oracle-memory:8000}
+      ORACLE_API_URL: ${ORACLE_API_URL:-http://192.168.0.201:30101}
       ORACLE_API_KEY: ${ORACLE_API_KEY:-}
       
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_started
+    volumes:
+      - ./data/oracle-flows:/root/.activepieces
     networks:
-      - oracle-network
-    volumes:
-      - oracle-flows-data:/root/.activepieces
-
-  postgres:
-    image: postgres:15-alpine
-    container_name: oracle-flows-postgres
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-oracle}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-oracle_secret}
-      POSTGRES_DB: oracle_flows
-    volumes:
-      - postgres-data:/var/lib/postgresql/data
-      - ./init-databases.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ai-services
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-oracle} -d oracle_flows"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    networks:
-      - oracle-network
-
-  redis:
-    image: redis:7-alpine
-    container_name: oracle-flows-redis
-    restart: unless-stopped
-    command: redis-server --appendonly yes
-    volumes:
-      - redis-data:/data
-    networks:
-      - oracle-network
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:80/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
 
 networks:
-  oracle-network:
-    name: oracle-network
+  ai-services:
     external: true
-
-volumes:
-  oracle-flows-data:
-  postgres-data:
-  redis-data:
