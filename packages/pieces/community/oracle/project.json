@@ -1,0 +1,29 @@
+{
+  "name": "pieces-oracle",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "packages/pieces/community/oracle/src",
+  "projectType": "library",
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/packages/pieces/community/oracle",
+        "tsConfig": "packages/pieces/community/oracle/tsconfig.lib.json",
+        "packageJson": "packages/pieces/community/oracle/package.json",
+        "main": "packages/pieces/community/oracle/src/index.ts",
+        "assets": ["packages/pieces/community/oracle/*.md"]
+      }
+    },
+    "lint": {
+      "executor": "@nx/linter:eslint",
+      "outputs": ["{options.outputFile}"],
+      "options": {
+        "lintFilePatterns": [
+          "packages/pieces/community/oracle/**/*.ts"
+        ]
+      }
+    }
+  },
+  "tags": ["scope:pieces"]
+}

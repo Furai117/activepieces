@@ -1,0 +1,6 @@
+{
+  "name": "@activepieces/piece-oracle",
+  "version": "0.1.0",
+  "description": "ORACLE AI - 30 specialized agents with memory and learning capabilities",
+  "dependencies": {}
+}
